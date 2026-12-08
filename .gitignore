@@ -56,6 +56,10 @@ htmlcov/
 
 # Dataset
 data/raw/
+data/clean/
+
+# Reports
+reports/
 
 # Linters / type checkers
 .ruff_cache/

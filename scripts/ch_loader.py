@@ -5,6 +5,7 @@ import pandas as pd
 import redis as redis_sync
 
 from scripts.ch_client import get_client
+from scripts.cleaning import clean_events
 from scripts.config.logging import set_logging
 from scripts.config.settings import settings
 
@@ -24,7 +25,7 @@ def _sessionize(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def load_events(csv_path: Path) -> pd.DataFrame:
+def read_raw_events(csv_path: Path) -> pd.DataFrame:
     df = pd.read_csv(csv_path)
     df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
     df = df.rename(
@@ -36,6 +37,16 @@ def load_events(csv_path: Path) -> pd.DataFrame:
         }
     )
     df["transaction_id"] = df["transaction_id"].astype("Int64")
+    return df
+
+
+def load_events(csv_path: Path, clean: bool = False) -> pd.DataFrame:
+    df = read_raw_events(csv_path)
+    if clean:
+        df, _, report = clean_events(df)
+        logger.info(
+            "cleaning: %d -> %d rows", report["rows_before"], report["rows_after"]
+        )
     df = _sessionize(df)
     return df[
         [
@@ -75,7 +86,7 @@ def clear_cache() -> None:
 def main() -> None:
     data_dir = Path(settings.data_dir)
 
-    events = load_events(data_dir / "events.csv")
+    events = load_events(data_dir / "events.csv", clean=settings.clean_data)
     logger.info("read %d event rows", len(events))
 
     item_props = load_item_properties(

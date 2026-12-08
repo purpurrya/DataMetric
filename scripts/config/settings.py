@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     cache_prefix: str = "datametric-cache"
 
     data_dir: str = "data/raw"
+    clean_data: bool = True
 
 
 settings = Settings()
