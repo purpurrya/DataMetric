@@ -1,4 +1,4 @@
-.PHONY: help install dev dashboard test lint format clean docker-build docker-up docker-down download-data load
+.PHONY: help install dev dashboard test lint format clean docker-build docker-up docker-down download-data load clean-data charts
 
 help:
 	@echo "Available commands:"
@@ -14,6 +14,8 @@ help:
 	@echo "  make docker-down   Stop Docker containers"
 	@echo "  make download-data Download dataset"
 	@echo "  make load          Load dataset to ClickHouse"
+	@echo "  make clean-data    Clean events, save parquet and report"
+	@echo "  make charts        Build charts from cleaned data"
 
 install:
 	uv sync --all-groups
@@ -51,3 +53,9 @@ download-data:
 
 load:
 	uv run python -m scripts.ch_loader
+
+clean-data:
+	uv run python -m scripts.clean_data
+
+charts:
+	uv run python -m scripts.charts

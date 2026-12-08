@@ -49,6 +49,16 @@ make download-data
 make load
 ```
 
+Перед загрузкой события очищаются (`scripts/cleaning.py`). Отключить очистку: `CLEAN_DATA=false` в `.env`.
+
+### Очистка, отчёт и диаграммы
+```bash
+make clean-data
+make charts
+```
+
+`clean-data` сохраняет очищенные события в `data/clean/` и отчёт в `reports/cleaning/`, `charts` строит диаграммы в `reports/charts/`.
+
 API будет доступно по адресу:
 ```
 http://localhost:8000/docs
@@ -77,11 +87,19 @@ make test
 - `GET /stat/daily` — сессии и транзакции по дням
 - `GET /stat/summary` — среднее число товаров в транзакции, cart abandonment rate, view-to-cart rate, статистика длительности и размера сессий
 
+### Динамика
+- `GET /stat/range` — первый и последний день в данных
+- `GET /stat/dynamics?start=&end=&freq=day|week|month` — посетители, сессии, события воронки, заказы, покупатели и конверсии по периодам
+- `GET /stat/compare?start=&end=` — KPI за период и изменение к предыдущему периоду той же длины
+
 ## Структура проекта
 - `main.py` — FastAPI-приложение
 - `schemas.py` — Pydantic-модели ответов
 - `dashboard/app.py` — Streamlit-дашборд, читает данные из API
 - `scripts/ch_loader.py` — загрузка датасета (events, item_properties, category_tree) в ClickHouse
+- `scripts/cleaning.py` — очистка событий: дубли, двойные клики, неполные дни, боты, флаги оптовиков
+- `scripts/clean_data.py` — очистка в parquet и отчёт об очистке
+- `scripts/charts.py` — диаграммы по очищенным данным
 - `scripts/aggregation.py` — расчёт метрик на pandas
 - `scripts/sql_aggregation.py` — те же метрики на SQL
 - `scripts/config/` — настройки (`settings.py`) и логирование (`logging.py`)
