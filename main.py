@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
-from typing import Annotated
+from datetime import date, timedelta
+from typing import Annotated, Literal
 
 from clickhouse_connect.driver.asyncclient import AsyncClient
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi_cache import FastAPICache
 from fastapi_cache.backends.redis import RedisBackend
@@ -12,8 +13,11 @@ from redis import asyncio as aioredis
 from schemas import (
     CategoryPurchases,
     DailyMetric,
+    DateRange,
+    DynamicsPoint,
     FunnelResponse,
     HealthResponse,
+    KpiChange,
     SummaryResponse,
 )
 from scripts import sql_aggregation
@@ -49,6 +53,39 @@ def get_ch_client(request: Request) -> AsyncClient:
 
 
 ChClient = Annotated[AsyncClient, Depends(get_ch_client)]
+Freq = Literal["day", "week", "month"]
+
+
+def safe_div(a: float, b: float) -> float:
+    if b == 0:
+        return 0.0
+    return a / b
+
+
+async def get_period(client: AsyncClient, start: date | None, end: date | None):
+    if start is None or end is None:
+        first, last = await sql_aggregation.date_range(client)
+        start = start or first
+        end = end or last
+    if start > end:
+        raise HTTPException(status_code=422, detail="start must be <= end")
+    return start, end
+
+
+def calc_kpis(totals: dict) -> dict:
+    return {
+        "visitors": totals["visitors"],
+        "sessions": totals["sessions"],
+        "buyers": totals["buyers"],
+        "orders": totals["orders"],
+        "items_purchased": totals["purchases"],
+        "items_per_order": safe_div(totals["purchases"], totals["orders"]),
+        "cart_rate": safe_div(totals["cart_sessions"], totals["sessions"]),
+        "purchase_rate": safe_div(totals["purchase_sessions"], totals["sessions"]),
+        "cart_to_purchase": safe_div(
+            totals["purchase_sessions"], totals["cart_sessions"]
+        ),
+    }
 
 
 @app.get(
@@ -139,3 +176,86 @@ async def summary(client: ChClient):
         events_per_session_median=eps_median,
         events_per_session_max=eps_max,
     )
+
+
+@app.get(
+    "/stat/range",
+    response_model=DateRange,
+    tags=["Dynamics"],
+    summary="First and last day in the data",
+)
+@cache(expire=300)
+async def date_range(client: ChClient):
+    start, end = await sql_aggregation.date_range(client)
+    return DateRange(start=start, end=end)
+
+
+@app.get(
+    "/stat/dynamics",
+    response_model=list[DynamicsPoint],
+    tags=["Dynamics"],
+    summary="Activity and conversion by day, week or month",
+)
+@cache(expire=300)
+async def dynamics(
+    client: ChClient,
+    start: date | None = None,
+    end: date | None = None,
+    freq: Freq = "day",
+):
+    start, end = await get_period(client, start, end)
+    rows = await sql_aggregation.dynamics(client, start, end, freq)
+
+    points = []
+    for row in rows:
+        r = dict(zip(sql_aggregation.ACTIVITY_COLUMNS, row[1:]))
+        points.append(
+            DynamicsPoint(
+                period=row[0],
+                visitors=r["visitors"],
+                sessions=r["sessions"],
+                views=r["views"],
+                carts=r["carts"],
+                purchases=r["purchases"],
+                orders=r["orders"],
+                buyers=r["buyers"],
+                cart_rate=safe_div(r["cart_sessions"], r["sessions"]),
+                purchase_rate=safe_div(r["purchase_sessions"], r["sessions"]),
+                cart_to_purchase=safe_div(r["purchase_sessions"], r["cart_sessions"]),
+            )
+        )
+    return points
+
+
+@app.get(
+    "/stat/compare",
+    response_model=list[KpiChange],
+    tags=["Dynamics"],
+    summary="KPIs for a period vs the previous period of equal length",
+)
+@cache(expire=300)
+async def compare(
+    client: ChClient,
+    start: date | None = None,
+    end: date | None = None,
+):
+    start, end = await get_period(client, start, end)
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end - (end - start)
+
+    current = calc_kpis(await sql_aggregation.period_totals(client, start, end))
+    previous = calc_kpis(
+        await sql_aggregation.period_totals(client, prev_start, prev_end)
+    )
+
+    result = []
+    for metric, value in current.items():
+        change = None
+        if previous[metric]:
+            change = (value - previous[metric]) / previous[metric]
+        result.append(
+            KpiChange(
+                metric=metric, current=value, previous=previous[metric], change=change
+            )
+        )
+    return result

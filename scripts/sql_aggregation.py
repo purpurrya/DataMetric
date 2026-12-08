@@ -5,6 +5,30 @@ from scripts.config.logging import set_logging
 set_logging()
 logger = logging.getLogger(__name__)
 
+PERIOD_FUNCTIONS = {"day": "toDate", "week": "toMonday", "month": "toStartOfMonth"}
+ACTIVITY_COLUMNS = [
+    "visitors",
+    "sessions",
+    "views",
+    "carts",
+    "purchases",
+    "orders",
+    "buyers",
+    "cart_sessions",
+    "purchase_sessions",
+]
+ACTIVITY_SQL = """
+    uniqExact(visitor_id) AS visitors,
+    uniqExact(session_id) AS sessions,
+    countIf(event_type = 'view') AS views,
+    countIf(event_type = 'addtocart') AS carts,
+    countIf(event_type = 'transaction') AS purchases,
+    uniqExactIf(transaction_id, event_type = 'transaction') AS orders,
+    uniqExactIf(visitor_id, event_type = 'transaction') AS buyers,
+    uniqExactIf(session_id, event_type = 'addtocart') AS cart_sessions,
+    uniqExactIf(session_id, event_type = 'transaction') AS purchase_sessions
+"""
+
 
 async def funnel_conversion(client):
     result = await client.query("""
@@ -106,6 +130,41 @@ async def daily_metrics(client):
         ORDER BY day
     """)
     return result.result_rows
+
+
+async def date_range(client):
+    result = await client.query(
+        "SELECT toDate(min(timestamp)), toDate(max(timestamp)) FROM events"
+    )
+    return result.result_rows[0]
+
+
+async def dynamics(client, start, end, freq: str):
+    func = PERIOD_FUNCTIONS[freq]
+    result = await client.query(
+        f"""
+        SELECT {func}(timestamp) AS period, {ACTIVITY_SQL}
+        FROM events
+        WHERE toDate(timestamp) BETWEEN {{start:Date}} AND {{end:Date}}
+        GROUP BY period
+        ORDER BY period
+        """,
+        parameters={"start": start, "end": end},
+    )
+    return result.result_rows
+
+
+async def period_totals(client, start, end) -> dict:
+    result = await client.query(
+        f"""
+        SELECT {ACTIVITY_SQL}
+        FROM events
+        WHERE toDate(timestamp) BETWEEN {{start:Date}} AND {{end:Date}}
+        """,
+        parameters={"start": start, "end": end},
+    )
+    row = result.result_rows[0]
+    return dict(zip(ACTIVITY_COLUMNS, row))
 
 
 async def _main():

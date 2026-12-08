@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel
 
 
@@ -33,3 +35,29 @@ class SummaryResponse(BaseModel):
     events_per_session_avg: float
     events_per_session_median: float
     events_per_session_max: float
+
+
+class DateRange(BaseModel):
+    start: date
+    end: date
+
+
+class DynamicsPoint(BaseModel):
+    period: date
+    visitors: int
+    sessions: int
+    views: int
+    carts: int
+    purchases: int
+    orders: int
+    buyers: int
+    cart_rate: float
+    purchase_rate: float
+    cart_to_purchase: float
+
+
+class KpiChange(BaseModel):
+    metric: str
+    current: float
+    previous: float
+    change: float | None
