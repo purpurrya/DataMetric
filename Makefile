@@ -1,4 +1,4 @@
-.PHONY: help install dev dashboard test lint format clean docker-build docker-up docker-down download-data load clean-data charts
+.PHONY: help install dev dashboard test lint format clean docker-build docker-up docker-down download-data load clean-data charts model
 
 help:
 	@echo "Available commands:"
@@ -16,6 +16,7 @@ help:
 	@echo "  make load          Load dataset to ClickHouse"
 	@echo "  make clean-data    Clean events, save parquet and report"
 	@echo "  make charts        Build charts from cleaned data"
+	@echo "  make model         Train purchase model, compare L1/L2 and optimizers"
 
 install:
 	uv sync --all-groups
@@ -59,3 +60,6 @@ clean-data:
 
 charts:
 	uv run python -m scripts.charts
+
+model:
+	uv run python -m scripts.train_model

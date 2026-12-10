@@ -59,6 +59,13 @@ make charts
 
 `clean-data` сохраняет очищенные события в `data/clean/` и отчёт в `reports/cleaning/`, `charts` строит диаграммы в `reports/charts/`.
 
+### Модель покупки
+```bash
+make model
+```
+
+Нейросеть на numpy предсказывает, закончится ли сессия с корзиной покупкой. Скрипт сравнивает регуляризацию L1/L2 и оптимизаторы SGD, Momentum, AdaGrad, RMSProp, Adam, отчёт сохраняется в `reports/ml/`.
+
 API будет доступно по адресу:
 ```
 http://localhost:8000/docs
@@ -100,6 +107,9 @@ make test
 - `scripts/cleaning.py` — очистка событий: дубли, двойные клики, неполные дни, боты, флаги оптовиков
 - `scripts/clean_data.py` — очистка в parquet и отчёт об очистке
 - `scripts/charts.py` — диаграммы по очищенным данным
+- `scripts/purchase_model.py` — признаки сессий и нейросеть с L1/L2
+- `scripts/optimizers.py` — SGD, Momentum, AdaGrad, RMSProp, Adam
+- `scripts/train_model.py` — обучение и сравнение, отчёт в `reports/ml/`
 - `scripts/aggregation.py` — расчёт метрик на pandas
 - `scripts/sql_aggregation.py` — те же метрики на SQL
 - `scripts/config/` — настройки (`settings.py`) и логирование (`logging.py`)
