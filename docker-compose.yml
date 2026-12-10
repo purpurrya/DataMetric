@@ -37,6 +37,8 @@ services:
       - "8501:8501"
     environment:
       - API_URL=http://datametric:8000
+      - STREAMLIT_THEME_BASE=dark
+      - STREAMLIT_THEME_PRIMARY_COLOR=#2F6FED
     volumes:
       - ./dashboard:/app/dashboard
     depends_on:
