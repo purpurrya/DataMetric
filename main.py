@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from clickhouse_connect.driver.asyncclient import AsyncClient
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi_cache import FastAPICache
 from fastapi_cache.backends.redis import RedisBackend
@@ -12,13 +12,17 @@ from redis import asyncio as aioredis
 
 from schemas import (
     CategoryPurchases,
+    CategoryStats,
     DailyMetric,
     DateRange,
     DynamicsPoint,
     FunnelResponse,
     HealthResponse,
+    HeatmapCell,
+    ItemStats,
     KpiChange,
     SummaryResponse,
+    VisitorsSplit,
 )
 from scripts import sql_aggregation
 from scripts.ch_client import get_async_client
@@ -259,3 +263,91 @@ async def compare(
             )
         )
     return result
+
+
+@app.get(
+    "/stat/heatmap",
+    response_model=list[HeatmapCell],
+    tags=["Dynamics"],
+    summary="Events, sessions and purchases by weekday and hour",
+)
+@cache(expire=300)
+async def heatmap(client: ChClient, start: date | None = None, end: date | None = None):
+    start, end = await get_period(client, start, end)
+    rows = await sql_aggregation.heatmap(client, start, end)
+    return [
+        HeatmapCell(
+            weekday=row[0],
+            hour=row[1],
+            events=row[2],
+            sessions=row[3],
+            purchases=row[4],
+        )
+        for row in rows
+    ]
+
+
+@app.get(
+    "/stat/visitors",
+    response_model=list[VisitorsSplit],
+    tags=["Dynamics"],
+    summary="New and returning visitors by period",
+)
+@cache(expire=300)
+async def visitors(
+    client: ChClient,
+    start: date | None = None,
+    end: date | None = None,
+    freq: Freq = "day",
+):
+    start, end = await get_period(client, start, end)
+    rows = await sql_aggregation.new_vs_returning(client, start, end, freq)
+    return [VisitorsSplit(period=row[0], new=row[1], returning=row[2]) for row in rows]
+
+
+@app.get(
+    "/stat/top-items",
+    response_model=list[ItemStats],
+    tags=["Dynamics"],
+    summary="Best selling items in a period",
+)
+@cache(expire=300)
+async def top_items(
+    client: ChClient,
+    start: date | None = None,
+    end: date | None = None,
+    limit: int = Query(20, ge=1, le=200),
+):
+    start, end = await get_period(client, start, end)
+    rows = await sql_aggregation.top_items(client, start, end, limit)
+    return [
+        ItemStats(
+            item_id=row[0],
+            views=row[1],
+            carts=row[2],
+            purchases=row[3],
+            view_to_purchase=safe_div(row[3], row[1]),
+        )
+        for row in rows
+    ]
+
+
+@app.get(
+    "/stat/categories",
+    response_model=list[CategoryStats],
+    tags=["Dynamics"],
+    summary="Views and purchases by category in a period",
+)
+@cache(expire=300)
+async def categories(
+    client: ChClient,
+    start: date | None = None,
+    end: date | None = None,
+    limit: int = Query(15, ge=1, le=100),
+):
+    start, end = await get_period(client, start, end)
+    rows = await sql_aggregation.categories_in_period(client, start, end, limit)
+    return [
+        CategoryStats(category_id=str(row[0]), views=row[1], purchases=row[2])
+        for row in rows
+    ]

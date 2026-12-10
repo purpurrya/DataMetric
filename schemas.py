@@ -61,3 +61,31 @@ class KpiChange(BaseModel):
     current: float
     previous: float
     change: float | None
+
+
+class HeatmapCell(BaseModel):
+    weekday: int
+    hour: int
+    events: int
+    sessions: int
+    purchases: int
+
+
+class VisitorsSplit(BaseModel):
+    period: date
+    new: int
+    returning: int
+
+
+class ItemStats(BaseModel):
+    item_id: int
+    views: int
+    carts: int
+    purchases: int
+    view_to_purchase: float
+
+
+class CategoryStats(BaseModel):
+    category_id: str
+    views: int
+    purchases: int

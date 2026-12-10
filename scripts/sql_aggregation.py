@@ -167,6 +167,93 @@ async def period_totals(client, start, end) -> dict:
     return dict(zip(ACTIVITY_COLUMNS, row))
 
 
+async def heatmap(client, start, end):
+    result = await client.query(
+        """
+        SELECT
+            toDayOfWeek(timestamp) AS weekday,
+            toHour(timestamp) AS hour,
+            count() AS events,
+            uniqExact(session_id) AS sessions,
+            countIf(event_type = 'transaction') AS purchases
+        FROM events
+        WHERE toDate(timestamp) BETWEEN {start:Date} AND {end:Date}
+        GROUP BY weekday, hour
+        ORDER BY weekday, hour
+        """,
+        parameters={"start": start, "end": end},
+    )
+    return result.result_rows
+
+
+async def new_vs_returning(client, start, end, freq: str):
+    func = PERIOD_FUNCTIONS[freq]
+    result = await client.query(
+        f"""
+        WITH first_seen AS (
+            SELECT visitor_id, min(toDate(timestamp)) AS first_day
+            FROM events
+            GROUP BY visitor_id
+        )
+        SELECT
+            {func}(e.timestamp) AS period,
+            uniqExactIf(e.visitor_id, toDate(e.timestamp) = f.first_day) AS new,
+            uniqExactIf(e.visitor_id, toDate(e.timestamp) > f.first_day) AS returning
+        FROM events AS e
+        INNER JOIN first_seen AS f ON e.visitor_id = f.visitor_id
+        WHERE toDate(e.timestamp) BETWEEN {{start:Date}} AND {{end:Date}}
+        GROUP BY period
+        ORDER BY period
+        """,
+        parameters={"start": start, "end": end},
+    )
+    return result.result_rows
+
+
+async def top_items(client, start, end, limit: int = 20):
+    result = await client.query(
+        """
+        SELECT
+            item_id,
+            countIf(event_type = 'view') AS views,
+            countIf(event_type = 'addtocart') AS carts,
+            countIf(event_type = 'transaction') AS purchases
+        FROM events
+        WHERE toDate(timestamp) BETWEEN {start:Date} AND {end:Date}
+        GROUP BY item_id
+        ORDER BY purchases DESC, carts DESC
+        LIMIT {limit:UInt32}
+        """,
+        parameters={"start": start, "end": end, "limit": limit},
+    )
+    return result.result_rows
+
+
+async def categories_in_period(client, start, end, limit: int = 15):
+    result = await client.query(
+        """
+        WITH item_category AS (
+            SELECT item_id, argMax(value, timestamp) AS category_id
+            FROM item_properties
+            WHERE property = 'categoryid'
+            GROUP BY item_id
+        )
+        SELECT
+            ic.category_id AS category_id,
+            countIf(e.event_type = 'view') AS views,
+            countIf(e.event_type = 'transaction') AS purchases
+        FROM events AS e
+        INNER JOIN item_category AS ic ON e.item_id = ic.item_id
+        WHERE toDate(e.timestamp) BETWEEN {start:Date} AND {end:Date}
+        GROUP BY category_id
+        ORDER BY purchases DESC
+        LIMIT {limit:UInt32}
+        """,
+        parameters={"start": start, "end": end, "limit": limit},
+    )
+    return result.result_rows
+
+
 async def _main():
     from scripts.ch_client import get_async_client
 
