@@ -98,11 +98,15 @@ make test
 - `GET /stat/range` — первый и последний день в данных
 - `GET /stat/dynamics?start=&end=&freq=day|week|month` — посетители, сессии, события воронки, заказы, покупатели и конверсии по периодам
 - `GET /stat/compare?start=&end=` — KPI за период и изменение к предыдущему периоду той же длины
+- `GET /stat/heatmap?start=&end=` — события, сессии и покупки по дням недели и часам
+- `GET /stat/visitors?start=&end=&freq=` — новые и вернувшиеся посетители
+- `GET /stat/top-items?start=&end=&limit=` — самые продаваемые товары
+- `GET /stat/categories?start=&end=&limit=` — просмотры и покупки по категориям за период
 
 ## Структура проекта
 - `main.py` — FastAPI-приложение
 - `schemas.py` — Pydantic-модели ответов
-- `dashboard/app.py` — Streamlit-дашборд, читает данные из API
+- `dashboard/app.py` — дашборд на Streamlit (Overview, Funnel, Audience, Products, Data), читает данные из API
 - `scripts/ch_loader.py` — загрузка датасета (events, item_properties, category_tree) в ClickHouse
 - `scripts/cleaning.py` — очистка событий: дубли, двойные клики, неполные дни, боты, флаги оптовиков
 - `scripts/clean_data.py` — очистка в parquet и отчёт об очистке
